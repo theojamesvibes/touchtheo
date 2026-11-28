@@ -8,6 +8,61 @@ Versions increment as: **major** for breaking changes, **minor** for new feature
 
 ---
 
+## [1.7.1] — 2026-11-28
+
+Maintenance release. Upstream TouchKio is unchanged since v1.6.0 (2026-09-17); this
+takes two small, still-unmerged upstream pull requests and the safe dependency
+updates. Unit/CI verified only — not yet run on a Raspberry Pi 5.
+
+### Added
+- **Sensor device and state classes (upstream PR #288).** Processor Temperature
+  (`temperature`), Battery Level (`battery`), Processor Usage, Memory Usage and
+  Illuminance Level now carry `state_class: measurement`, so Home Assistant keeps
+  long-term statistics for them. Up Time and Last Active are `duration` sensors and
+  Memory Size is `data_size`. Model, Serial Number, Host Name, Network Address,
+  Up Time and Memory Size move to the *Diagnostic* category. Units, topics and
+  unique IDs are unchanged, so entity IDs and automations are not affected.
+
+### Fixed
+- **A failed sysfs read no longer wipes the last known display state (from upstream
+  PR #275).** The hardware poll stored `null` for the DRM `dpms` / `status` values
+  when a read failed (the connector can briefly vanish while a panel wakes), so the
+  next successful read of the same value looked like a change and fired a spurious
+  display update — which the wake-tap listener acts on. The last known value is now
+  kept. The rest of PR #275 only concerns the idle view, which TouchTheo does not ship.
+
+### Changed
+- **Dependencies:** `electron` 44.7.0 → **44.11.6** (same major; Chromium security
+  fixes and newer time zone data, see #278 below), `axios` → 1.21.1,
+  `mqtt` → 5.16.1, `prettier` → 3.10.1. `electron-forge` stays on 7.11.x.
+
+### Not ported (deliberate)
+- **Electron 45 and electron-forge 8.** Dependabot PR #14 bundled the Electron 45
+  major with the patch bumps; it is closed as superseded. Both majors need a boot
+  test on the Pi (Electron) or a real release build (forge) and will be re-evaluated
+  separately.
+- **Upstream PR #287 (MQTT availability topic).** It replaces the Kiosk `Terminated`
+  last will with `unavailable` on every entity — a behaviour change for automations,
+  unreviewed upstream. Deferred.
+
+### Tooling
+- One new guard test (display state retention on a failed read; 27 total);
+  CI prettier pin bumped to 3.10.1.
+
+### Upstream issue status
+
+New or changed since the 1.7.0 audit, as of 2026-11-28:
+
+| Upstream | Status in TouchTheo |
+| --- | --- |
+| #286 WebRTC acceleration (Pi 4) | **Not addressed** — feature request, no upstream answer |
+| #283 Black band after on-screen keyboard closes (labwc) | **Possibly affected** — same Maximized ↔ Fullscreen switch; no upstream fix yet |
+| #280 Cache control / #277 Per-page zoom and refresh | **Not implemented** — feature requests |
+| #278 Time is incorrect (stale time zone data in Electron) | **Improved** — Electron 44.11.6 carries newer tz data than 44.7.0 |
+| #270 Idle icon stuck after wake | **Not affected** — idle view not ported; retention fix from PR #275 taken (this release) |
+
+---
+
 ## [1.7.0] — 2026-10-12
 
 Catch-up against upstream **TouchKio v1.6.0** (2026-09-17). TouchTheo 1.6.3 was aligned

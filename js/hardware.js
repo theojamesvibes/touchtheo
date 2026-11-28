@@ -205,7 +205,8 @@ const update = async () => {
       const powerChanged = !!power && power !== HARDWARE.display.status.value.power;
 
       // Update internal status values
-      HARDWARE.display.status.value.power = power;
+      // Keep the last known value when the sysfs read fails (upstream PR #275)
+      if (power) HARDWARE.display.status.value.power = power;
       displayStatusChanged |= powerChanged;
     }
 
@@ -215,7 +216,7 @@ const update = async () => {
       const connectionChanged = !!connection && connection !== HARDWARE.display.status.value.connection;
 
       // Update internal status values
-      HARDWARE.display.status.value.connection = connection;
+      if (connection) HARDWARE.display.status.value.connection = connection;
       displayStatusChanged |= connectionChanged;
     }
 

@@ -408,3 +408,46 @@ test("getDisplayStatusCommand: wlopm is a wayland fallback on any desktop (touch
   });
   assert.equal(hardware.getDisplayStatusCommand(), "wlopm");
 });
+
+// ---------------------------------------------------------------------------
+// touchtheo 1.7.1 guards
+// ---------------------------------------------------------------------------
+
+test("update: a failed sysfs read keeps the last known display power/connection (upstream PR #275)", async (t) => {
+  const tmp = fs.mkdtempSync(require("path").join(os.tmpdir(), "touchtheo-display-"));
+  const prev = { HARDWARE: global.HARDWARE, APP: global.APP, EVENTS: global.EVENTS };
+  t.after(() => {
+    Object.assign(global, prev);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  const emitted = [];
+  global.APP = { exiting: false };
+  global.EVENTS = { emit: (name) => emitted.push(name) };
+  global.HARDWARE = {
+    initialized: true,
+    support: { displayStatus: true, displayBrightness: false },
+    session: {},
+    display: { status: { path: tmp, command: null, value: {} }, brightness: { path: null, value: {} } },
+  };
+  t.mock.method(console, "info", () => {});
+  fs.writeFileSync(`${tmp}/dpms`, "On\n");
+  fs.writeFileSync(`${tmp}/status`, "connected\n");
+
+  await hardware.update();
+  assert.deepEqual(global.HARDWARE.display.status.value, { power: "On", connection: "connected" });
+  assert.equal(emitted.length, 1);
+
+  // Before the fix a transient read failure (the connector briefly vanishes
+  // while the panel wakes) stored null, so the next successful read of the SAME
+  // value looked like a change and fired a spurious updateDisplay — which the
+  // wake listener in webview.js acts on.
+  fs.rmSync(`${tmp}/dpms`);
+  fs.rmSync(`${tmp}/status`);
+  await hardware.update();
+  assert.deepEqual(global.HARDWARE.display.status.value, { power: "On", connection: "connected" });
+
+  fs.writeFileSync(`${tmp}/dpms`, "On\n");
+  fs.writeFileSync(`${tmp}/status`, "connected\n");
+  await hardware.update();
+  assert.equal(emitted.length, 1, "an unchanged value after a failed read must not emit");
+});
