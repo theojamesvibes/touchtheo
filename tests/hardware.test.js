@@ -451,3 +451,54 @@ test("update: a failed sysfs read keeps the last known display power/connection 
   await hardware.update();
   assert.equal(emitted.length, 1, "an unchanged value after a failed read must not emit");
 });
+
+// ---------------------------------------------------------------------------
+// touchtheo 1.7.2 guards
+// ---------------------------------------------------------------------------
+
+test("retained: every retained topic is published again, configs first, last value wins (touchkio#290)", () => {
+  const retained = require("../js/retained");
+  retained.clear();
+  const opts = { qos: 1, retain: true };
+  retained.remember("homeassistant/sensor/node/up_time/config", '{"name":"Up Time"}', opts);
+  retained.remember("touchtheo/node/up_time/state", "1", opts);
+  retained.remember("touchtheo/node/up_time/state", "2", opts);
+  // Not retained (the screenshot): must never be replayed, it would be stale.
+  retained.remember("touchtheo/node/screenshot/state", "png", { qos: 1, retain: false });
+  retained.remember(null, "x", opts);
+  retained.remember("touchtheo/node/none/state", null, opts);
+  assert.equal(retained.size(), 2);
+
+  const sent = [];
+  const count = retained.republish((topic, payload, options) => sent.push([topic, payload, options]));
+  assert.equal(count, 2);
+  assert.deepEqual(sent, [
+    ["homeassistant/sensor/node/up_time/config", '{"name":"Up Time"}', opts],
+    ["touchtheo/node/up_time/state", "2", opts],
+  ]);
+  retained.clear();
+});
+
+test("retained: only `<discovery>/status` = online is the Home Assistant birth message", () => {
+  const retained = require("../js/retained");
+  assert.equal(retained.isBirth("homeassistant/status", Buffer.from("online"), "homeassistant"), true);
+  assert.equal(retained.isBirth("homeassistant/status", "online\n", "homeassistant"), true);
+  assert.equal(retained.isBirth("homeassistant/status", Buffer.from("offline"), "homeassistant"), false);
+  assert.equal(retained.isBirth("ha/status", Buffer.from("online"), "homeassistant"), false);
+  assert.equal(retained.isBirth("custom/status", Buffer.from("online"), "custom"), true);
+  assert.equal(retained.isBirth("homeassistant/status", null, "homeassistant"), false);
+});
+
+test("integration: retained publishes are remembered and replayed on reconnect and on the birth message", () => {
+  // integration.js needs mqtt and electron, which are not installed for the unit
+  // tests, so this guards the wiring in the source. A future upstream catchup
+  // that restores the publish-once behaviour fails here.
+  const src = fs.readFileSync(require("path").join(__dirname, "..", "js", "integration.js"), "utf8");
+  assert.match(src, /retained\.remember\(root, payload, \{ qos, retain \}\);/);
+  assert.match(src, /INTEGRATION\.client\.subscribe\(`\$\{INTEGRATION\.discovery\}\/status`\);/);
+  assert.match(src, /if \(INTEGRATION\.connects > 1\) \{\s+republish\("reconnect"\);/);
+  assert.match(
+    src,
+    /retained\.isBirth\(topic, message, INTEGRATION\.discovery\)\) \{\s+republish\("Home Assistant online"\);/,
+  );
+});

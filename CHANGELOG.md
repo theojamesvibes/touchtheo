@@ -8,6 +8,62 @@ Versions increment as: **major** for breaking changes, **minor** for new feature
 
 ---
 
+## [1.7.2] — 2026-12-20
+
+Maintenance release. Upstream TouchKio is still unchanged since v1.6.0 (2026-09-17).
+This fixes a fault that upstream has open as issue #290 and has not fixed, and takes
+the safe dependency updates. Verified by unit tests and an off-device run of the real
+integration code against a fake MQTT client — not yet run on a Raspberry Pi 5.
+
+### Fixed
+- **Entities no longer stay unavailable after the broker loses its retained messages
+  (upstream issue #290).** The Home Assistant discovery configs were published once,
+  on the first MQTT connect after start. Home Assistant only knows the entities from
+  those retained configs, so a broker that restarted without its retained store
+  (for example EMQX with the default in-memory retainer, or a Mosquitto whose
+  persistence file was lost) left every TouchTheo entity `unavailable` after the next
+  Home Assistant restart, until the kiosk itself was restarted. TouchTheo now
+  remembers the last retained payload of every topic (configs, states, attributes)
+  and publishes them all again
+  - on every MQTT reconnect, and
+  - when Home Assistant announces itself on `<discovery prefix>/status` with `online`
+    (its birth message), as the Home Assistant MQTT documentation recommends.
+
+  Configs are sent before states. The screenshot is published non-retained and is
+  deliberately not replayed. Topics, payloads and entity IDs are unchanged.
+
+### Changed
+- **Dependencies:** `electron` 44.11.6 → **44.13.3** (same major; Chromium security
+  fixes), `axios` → 1.22.0, `mqtt` → 5.18.0, `prettier` → 3.10.3.
+  `electron-forge` stays on 7.11.x.
+
+### Not ported (deliberate)
+- **Electron 45 and electron-forge 8.** Dependabot PR #16 bundled the Electron 45
+  major with the patch bumps again; it is closed as superseded. Electron 44 is still
+  inside Electron's support window (there is no Electron 46 yet), so the major waits
+  for a boot test on the Pi.
+- **Upstream PR #291 (DDC brightness without sudo).** Only concerns `ddcutil`
+  monitors; the DSI panel uses the sysfs backlight.
+- **Upstream PR #287 (MQTT availability topic).** Still deferred, see 1.7.1.
+
+### Tooling
+- New dependency-free module `js/retained.js` with three guard tests (30 total);
+  CI prettier pin bumped to 3.10.3.
+
+### Upstream issue status
+
+New or changed since the 1.7.1 audit, as of 2026-12-20:
+
+| Upstream | Status in TouchTheo |
+| --- | --- |
+| #290 Discovery configs published only once | **Fixed** (this release); no upstream fix yet |
+| #289 Two Home Assistant servers | **Not implemented** — feature request |
+| PR #282 Rockchip processor temperature, PR #279 any IIO light sensor | **Closed upstream unmerged** (2026-12-06); not taken |
+| #283 Black band after on-screen keyboard closes (labwc) | **Possibly affected** — unchanged, no upstream fix yet |
+| #270 Idle icon stuck after wake | **Not affected** — unchanged |
+
+---
+
 ## [1.7.1] — 2026-11-28
 
 Maintenance release. Upstream TouchKio is unchanged since v1.6.0 (2026-09-17); this

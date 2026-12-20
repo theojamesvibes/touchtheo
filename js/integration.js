@@ -1,5 +1,6 @@
 const mqtt = require("mqtt");
 const hardware = require("./hardware");
+const retained = require("./retained");
 const { app } = require("electron");
 
 global.INTEGRATION = global.INTEGRATION || {
@@ -60,6 +61,7 @@ const init = async () => {
   console.info("MQTT Connecting:", connection);
   INTEGRATION.client = mqtt.connect(url.toString(), options);
   INTEGRATION.client.setMaxListeners(20);
+  INTEGRATION.connects = 0;
 
   // Client connected
   INTEGRATION.client
@@ -123,11 +125,26 @@ const init = async () => {
       });
       EVENTS.on("updateScreenshot", updateScreenshot);
       EVENTS.on("consoleLog", updateErrors);
+
+      // Listen for the Home Assistant birth message (touchkio#290)
+      INTEGRATION.client.subscribe(`${INTEGRATION.discovery}/status`);
     })
     .on("connect", () => {
       console.info(`MQTT Connected: ${connection}`);
       process.stdout.write("\n");
       updateKiosk();
+
+      // The first connect has just published everything. On every later one the
+      // broker may have lost its retained store, so publish it all again.
+      INTEGRATION.connects += 1;
+      if (INTEGRATION.connects > 1) {
+        republish("reconnect");
+      }
+    })
+    .on("message", (topic, message) => {
+      if (retained.isBirth(topic, message, INTEGRATION.discovery)) {
+        republish("Home Assistant online");
+      }
     })
     .on("offline", () => {
       console.warn(`MQTT Disconnected: ${connection}`);
@@ -199,7 +216,25 @@ const publish = (root, payload, retain = true, qos = 1) => {
   if (root === null || payload === null) {
     return INTEGRATION.client;
   }
+  retained.remember(root, payload, { qos, retain });
   return INTEGRATION.client.publish(root, payload, { qos, retain });
+};
+
+/**
+ * Publishes every retained discovery config, state and attribute again.
+ *
+ * Home Assistant only knows the entities from the retained discovery configs.
+ * They used to be published once per start, so a broker that lost its retained
+ * store left every entity unavailable until the kiosk restarted (touchkio#290).
+ *
+ * @param {string} reason - Why it is done, for the log.
+ */
+const republish = (reason) => {
+  if (!INTEGRATION.initialized || APP.exiting) {
+    return;
+  }
+  const count = retained.republish((root, payload, options) => INTEGRATION.client.publish(root, payload, options));
+  console.info(`MQTT Republished: ${count} retained topics (${reason})`);
 };
 
 /**
